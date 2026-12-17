@@ -91,6 +91,7 @@ a{color:var(--eye)}
     <select id="voice"></select>
     <label for="rate">Velocidade da fala</label>
     <input id="rate" type="range" min="0.7" max="1.5" step="0.05">
+    <div class="check"><input type="checkbox" id="legenda"><label for="legenda" style="margin:0">Mostrar a resposta escrita</label></div>
     <div class="check"><input type="checkbox" id="oled"><label for="oled" style="margin:0">Prévia da tela OLED 128×64</label></div>
     <div class="row">
       <button type="button" class="ghost" id="clear">Apagar conversa</button>
@@ -109,7 +110,7 @@ if (!CP.ellipse) CP.ellipse = function(x,y,rx,ry,rot,a0,a1){ this.save(); this.t
 if (!window.ResizeObserver) window.ResizeObserver = class { constructor(f){ this.f=f; } observe(){ addEventListener("resize", this.f); setTimeout(this.f, 50); } };
 
 const DEFAULT = {
-  key: "", model: "claude-opus-5-5", name: "Bip", voice: "", rate: 1, oled: false,
+  key: "", model: "claude-opus-5-5", name: "Bip", voice: "", rate: 1, oled: false, legenda: false,
   persona: "Você é o Bip, um pequeno robô assistente de mesa, simpático, curioso e bem-humorado. Fala português do Brasil de forma natural e curta, como numa conversa falada: no máximo 2 ou 3 frases, sem listas, sem emojis e sem markdown. Ajuda com dúvidas do dia a dia, conta curiosidades e faz piadas leves. Se não souber algo, diga com sinceridade."
 };
 const EMOS = ["neutral","happy","laughing","funny","sad","angry","crying","loving","embarrassed","surprised","shocked","thinking","winking","cool","relaxed","sleepy","silly","confused"];
@@ -278,7 +279,7 @@ function updMic(){ $("mic").classList.toggle("off", !micOn); if (!micOn){ stopRe
 $("mic").onclick = () => { micOn = !micOn; updMic(); if (micOn){ stopSpeaking(); startRec(); } };
 
 /* ---------- Falar ---------- */
-let voices = [];
+let voices = [], pendingSay = "";
 function loadVoices(){
   voices = speechSynthesis.getVoices().filter(v => (v.lang || "").toLowerCase().replace("_","-").startsWith("pt"));
   const sel = $("voice"); sel.innerHTML = "";
@@ -294,10 +295,14 @@ function speak(text){
     setState("speaking");
     const u = new SpeechSynthesisUtterance(text); u.lang = "pt-BR"; u.rate = cfg.rate;
     u.voice = voices.find(v => v.name === cfg.voice) || voices.find(v => /br/i.test(v.lang)) || voices[0] || null;
-    let done = false; const fin = () => { if (done) return; done = true; talking = false; if (state === "speaking") setState("idle"); res(); };
-    u.onstart = () => { talking = true; }; u.onend = fin; u.onerror = fin;
+    let done = false, started = false; const fin = () => { if (done) return; done = true; talking = false; if (state === "speaking") setState("idle"); res(); };
+    u.onstart = () => { started = true; talking = true; pendingSay = ""; }; u.onend = fin; u.onerror = fin;
     setTimeout(fin, 4000 + text.length * 120);   // segurança se o navegador não avisar o fim
+    // o Safari do iPad às vezes não deixa falar sem um toque: avisa e guarda a frase
+    setTimeout(() => { if (!started && !done){ pendingSay = text; $("heard").textContent = "Toque no rosto para ouvir a resposta."; fin(); } }, 2000);
+    try { speechSynthesis.cancel(); } catch (e) {}
     speechSynthesis.speak(u);
+    try { speechSynthesis.resume(); } catch (e) {}
   });
 }
 
@@ -334,34 +339,37 @@ async function ask(text){
   const fala = String(out.fala || "").trim() || "Hmm...";
   history.push({role: "user", content: text}, {role: "assistant", content: fala}); save();
   setEmo(EMOS.indexOf(out.emocao) >= 0 ? out.emocao : "neutral", 9000);
-  $("sub").textContent = fala;
+  $("sub").textContent = cfg.legenda ? fala : "";
+  await new Promise(r => setTimeout(r, 350));
   await speak(fala);
+  if (pendingSay) return;
   setTimeout(startRec, 300);   // volta a ouvir sozinho
 }
 
 /* ---------- Acordar ---------- */
 $("wakeBtn").onclick = () => {
   awake = true; $("wake").style.display = "none";
-  try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch (e) {}  // libera o áudio no iPhone
+  
   try { navigator.wakeLock && navigator.wakeLock.request("screen").catch(() => {}); } catch (e) {}
   if (!SR){ $("heard").textContent = "Este navegador não tem reconhecimento de voz. Use Chrome (Android) ou Safari (iPhone)."; setEmo("confused", 6000); return; }
   micOn = true; updMic();
-  if (!cfg.key){ openCfg(); return; }
+  if (!cfg.key){ speak("Oi! Cole a chave para eu poder pensar."); openCfg(); return; }
   setEmo("happy", 3000); speak("Oi! Pode falar comigo.").then(startRec);
 };
-cv.onclick = () => { if (awake && micOn && !recActive && state === "idle"){ needTap = false; startRec(); return; } petT = 1; setEmo(["happy","loving","laughing","winking"][Math.floor(Math.random()*4)], 2500); };
+cv.onclick = () => { if (pendingSay){ const t = pendingSay; pendingSay = ""; $("heard").textContent = ""; speak(t).then(() => setTimeout(startRec, 300)); return; } if (awake && micOn && !recActive && state === "idle"){ needTap = false; startRec(); return; } petT = 1; setEmo(["happy","loving","laughing","winking"][Math.floor(Math.random()*4)], 2500); };
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && awake){ try { navigator.wakeLock && navigator.wakeLock.request("screen").catch(() => {}); } catch (e) {} startRec(); } });
 
 /* ---------- Ajustes ---------- */
-function fillForm(){ $("key").value = cfg.key; $("model").value = cfg.model; $("name").value = cfg.name; $("persona").value = cfg.persona; loadVoices(); $("voice").value = cfg.voice; $("rate").value = cfg.rate; $("oled").checked = cfg.oled; }
+function fillForm(){ $("key").value = cfg.key; $("model").value = cfg.model; $("name").value = cfg.name; $("persona").value = cfg.persona; loadVoices(); $("voice").value = cfg.voice; $("rate").value = cfg.rate; $("oled").checked = cfg.oled; $("legenda").checked = !!cfg.legenda; }
 function openCfg(){ stopRec(); fillForm(); $("dlg").classList.add("open"); }
 $("cfg").onclick = openCfg;
 $("cfgform").onsubmit = e => {
   e.preventDefault();
   cfg.key = $("key").value.trim(); cfg.model = $("model").value; cfg.name = $("name").value.trim() || DEFAULT.name; cfg.persona = $("persona").value.trim() || DEFAULT.persona;
-  cfg.voice = $("voice").value; cfg.rate = +$("rate").value; cfg.oled = $("oled").checked; save();
+  cfg.voice = $("voice").value; cfg.rate = +$("rate").value; cfg.oled = $("oled").checked; cfg.legenda = $("legenda").checked; save();
+
   $("title").textContent = cfg.name; $("dlg").classList.remove("open");
-  if (awake && micOn) startRec();
+  speak("Pronto, salvei.").then(() => { if (awake && micOn) startRec(); });   // o toque em Salvar também libera o som no iPad
 };
 $("clear").onclick = () => { history = []; save(); $("sub").textContent = ""; $("heard").textContent = "Conversa apagada."; };
 $("reset").onclick = () => { const k = $("key").value; cfg = Object.assign({}, DEFAULT, {key: k}); fillForm(); };
