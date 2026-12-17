@@ -87,7 +87,18 @@ a{color:var(--eye)}
     <label for="persona">Personalidade</label>
     <textarea id="persona"></textarea>
     <small>O mesmo texto vai depois para o painel xiaozhi.me, quando o Bip estiver nas placas.</small>
-    <label for="voice">Voz</label>
+    <label for="elkey">Voz natural: chave da ElevenLabs (opcional)</label>
+    <input id="elkey" type="password" autocomplete="off" placeholder="deixe vazio para usar a voz do iPad">
+    <small>Crie grátis em <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">elevenlabs.io</a>. Fica só neste aparelho.</small>
+    <label for="elvoice">Voz natural</label>
+    <select id="elvoice">
+      <option value="nPczCjzI2devNBz1zQrb">Brian (masculina, grave)</option>
+      <option value="pNInz6obpgDQGcFmaJgB">Adam (masculina)</option>
+      <option value="onwK4e9ZLuTAKqWW03F9">Daniel (masculina, calma)</option>
+      <option value="custom">Outra (colar o ID da voz)</option>
+    </select>
+    <input id="elcustom" placeholder="ID da voz da ElevenLabs" style="margin-top:8px">
+    <label for="voice">Voz do iPad (quando não houver chave da ElevenLabs)</label>
     <select id="voice"></select>
     <label for="rate">Velocidade da fala</label>
     <input id="rate" type="range" min="0.7" max="1.5" step="0.05">
@@ -110,7 +121,7 @@ if (!CP.ellipse) CP.ellipse = function(x,y,rx,ry,rot,a0,a1){ this.save(); this.t
 if (!window.ResizeObserver) window.ResizeObserver = class { constructor(f){ this.f=f; } observe(){ addEventListener("resize", this.f); setTimeout(this.f, 50); } };
 
 const DEFAULT = {
-  key: "", model: "claude-opus-5-5", name: "Bip", voice: "", rate: 1, oled: false, legenda: false,
+  key: "", model: "claude-opus-5-5", name: "Bip", voice: "", rate: 1, oled: false, legenda: false, elkey: "", elvoice: "nPczCjzI2devNBz1zQrb", elcustom: "",
   persona: "Você é o Bip, um pequeno robô assistente de mesa, simpático, curioso e bem-humorado. Fala português do Brasil de forma natural e curta, como numa conversa falada: no máximo 2 ou 3 frases, sem listas, sem emojis e sem markdown. Ajuda com dúvidas do dia a dia, conta curiosidades e faz piadas leves. Se não souber algo, diga com sinceridade."
 };
 const EMOS = ["neutral","happy","laughing","funny","sad","angry","crying","loving","embarrassed","surprised","shocked","thinking","winking","cool","relaxed","sleepy","silly","confused"];
@@ -288,8 +299,38 @@ function loadVoices(){
   sel.value = cfg.voice;
 }
 if (window.speechSynthesis){ loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
-function stopSpeaking(){ try { speechSynthesis.cancel(); } catch (e) {} talking = false; }
-function speak(text){
+function stopSpeaking(){ try { speechSynthesis.cancel(); } catch (e) {} try { player.pause(); } catch (e) {} talking = false; }
+/* voz natural (ElevenLabs) tocada por um único elemento de áudio, liberado no primeiro toque */
+const player = new Audio(); player.preload = "auto";
+const SILENT = "data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==";
+function unlockAudio(){ try { player.src = SILENT; const p = player.play(); p && p.catch(() => {}); } catch (e) {} }
+async function speakEleven(text){
+  const vid = cfg.elvoice === "custom" ? cfg.elcustom : cfg.elvoice;
+  const r = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(vid) + "?output_format=mp3_44100_128", {
+    method: "POST", headers: {"xi-api-key": cfg.elkey, "content-type": "application/json", "accept": "audio/mpeg"},
+    body: JSON.stringify({text: text, model_id: "eleven_flash_v2_5", language_code: "pt"})
+  });
+  if (!r.ok) throw new Error("eleven " + r.status);
+  const url = URL.createObjectURL(await r.blob());
+  setState("speaking");
+  await new Promise(res => {
+    let done = false; const fin = () => { if (done) return; done = true; talking = false; URL.revokeObjectURL(url); if (state === "speaking") setState("idle"); res(); };
+    player.onplaying = () => { talking = true; pendingSay = ""; };
+    player.onended = fin; player.onerror = fin;
+    player.src = url; player.playbackRate = cfg.rate;
+    const p = player.play();
+    if (p) p.catch(() => { pendingSay = text; $("heard").textContent = "Toque no rosto para ouvir a resposta."; fin(); });
+    setTimeout(fin, 8000 + text.length * 150);
+  });
+}
+async function speak(text){
+  if (cfg.elkey && text.trim()){
+    try { await speakEleven(text); return; }
+    catch (e) { $("heard").textContent = "A voz natural falhou (" + e.message.replace("eleven ","") + "), usando a voz do iPad."; }
+  }
+  return speakNative(text);
+}
+function speakNative(text){
   return new Promise(res => {
     if (!window.speechSynthesis){ res(); return; }
     setState("speaking");
@@ -348,6 +389,7 @@ async function ask(text){
 
 /* ---------- Acordar ---------- */
 $("wakeBtn").onclick = () => {
+  unlockAudio();
   awake = true; $("wake").style.display = "none";
   
   try { navigator.wakeLock && navigator.wakeLock.request("screen").catch(() => {}); } catch (e) {}
@@ -360,13 +402,13 @@ cv.onclick = () => { if (pendingSay){ const t = pendingSay; pendingSay = ""; $("
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && awake){ try { navigator.wakeLock && navigator.wakeLock.request("screen").catch(() => {}); } catch (e) {} startRec(); } });
 
 /* ---------- Ajustes ---------- */
-function fillForm(){ $("key").value = cfg.key; $("model").value = cfg.model; $("name").value = cfg.name; $("persona").value = cfg.persona; loadVoices(); $("voice").value = cfg.voice; $("rate").value = cfg.rate; $("oled").checked = cfg.oled; $("legenda").checked = !!cfg.legenda; }
+function fillForm(){ $("key").value = cfg.key; $("model").value = cfg.model; $("name").value = cfg.name; $("persona").value = cfg.persona; loadVoices(); $("voice").value = cfg.voice; $("rate").value = cfg.rate; $("oled").checked = cfg.oled; $("legenda").checked = !!cfg.legenda; $("elkey").value = cfg.elkey || ""; $("elvoice").value = cfg.elvoice || DEFAULT.elvoice; $("elcustom").value = cfg.elcustom || ""; }
 function openCfg(){ stopRec(); fillForm(); $("dlg").classList.add("open"); }
 $("cfg").onclick = openCfg;
 $("cfgform").onsubmit = e => {
   e.preventDefault();
   cfg.key = $("key").value.trim(); cfg.model = $("model").value; cfg.name = $("name").value.trim() || DEFAULT.name; cfg.persona = $("persona").value.trim() || DEFAULT.persona;
-  cfg.voice = $("voice").value; cfg.rate = +$("rate").value; cfg.oled = $("oled").checked; cfg.legenda = $("legenda").checked; save();
+  cfg.voice = $("voice").value; cfg.rate = +$("rate").value; cfg.oled = $("oled").checked; cfg.legenda = $("legenda").checked; cfg.elkey = $("elkey").value.trim(); cfg.elvoice = $("elvoice").value; cfg.elcustom = $("elcustom").value.trim(); save();
 
   $("title").textContent = cfg.name; $("dlg").classList.remove("open");
   speak("Pronto, salvei.").then(() => { if (awake && micOn) startRec(); });   // o toque em Salvar também libera o som no iPad
