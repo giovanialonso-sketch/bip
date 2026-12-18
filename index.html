@@ -98,6 +98,7 @@ a{color:var(--eye)}
       <option value="custom">Outra (colar o ID da voz)</option>
     </select>
     <input id="elcustom" placeholder="ID da voz da ElevenLabs" style="margin-top:8px">
+    <button type="button" class="ghost" id="testv" style="margin-top:10px;width:100%">Ouvir esta voz</button>
     <label for="voice">Voz do iPad (quando não houver chave da ElevenLabs)</label>
     <select id="voice"></select>
     <label for="rate">Velocidade da fala</label>
@@ -412,6 +413,12 @@ $("cfgform").onsubmit = e => {
 
   $("title").textContent = cfg.name; $("dlg").classList.remove("open");
   speak("Pronto, salvei.").then(() => { if (awake && micOn) startRec(); });   // o toque em Salvar também libera o som no iPad
+};
+$("testv").onclick = () => {
+  const old = {elkey: cfg.elkey, elvoice: cfg.elvoice, elcustom: cfg.elcustom};
+  cfg.elkey = $("elkey").value.trim(); cfg.elvoice = $("elvoice").value; cfg.elcustom = $("elcustom").value.trim();
+  unlockAudio();
+  speak(cfg.elkey ? "Oi, eu sou o Bip. Essa é a minha voz natural." : "Oi, eu sou o Bip. Essa é a voz do iPad.").then(() => Object.assign(cfg, old));
 };
 $("clear").onclick = () => { history = []; save(); $("sub").textContent = ""; $("heard").textContent = "Conversa apagada."; };
 $("reset").onclick = () => { const k = $("key").value; cfg = Object.assign({}, DEFAULT, {key: k}); fillForm(); };
