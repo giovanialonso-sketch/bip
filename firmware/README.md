@@ -20,7 +20,7 @@ O Troko usa o mesmo Xiaozhi, na placa `wk-esp32s3-dev`, que já vem no projeto. 
 
 ## Compilar
 
-O GitHub compila a cada mudança nesta pasta (`.github/workflows/firmware.yml`) e guarda o resultado como `bip-firmware`. Os arquivos que a página grava ficam em `gravar/firmware/`. Para atualizar, troque-os pelos novos.
+O GitHub compila a cada mudança nesta pasta (`.github/workflows/firmware.yml`). Fora do ramo `main`, ele também guarda o resultado em `gravar/firmware/`, que é o que a página grava. A versão nova vai ao ar quando o pull request é aceito.
 
 Para compilar no computador, com o ESP-IDF 6.1:
 
