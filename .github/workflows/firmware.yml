@@ -1,0 +1,48 @@
+name: Firmware do Bip
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "firmware/**"
+      - ".github/workflows/firmware.yml"
+
+permissions:
+  contents: read
+
+env:
+  XIAOZHI_TAG: v2.6.0
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    container: espressif/idf:release-v6.1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Testar o rosto
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -Ifirmware/placa-bip \
+            firmware/testes/rosto.cc firmware/placa-bip/bip_face.cc -o /tmp/rosto
+          /tmp/rosto
+
+      - name: Baixar o Xiaozhi e instalar a placa
+        run: |
+          git clone --depth 1 --branch "$XIAOZHI_TAG" https://github.com/78/xiaozhi-esp32 /tmp/xiaozhi
+          python3 firmware/instalar_placa.py /tmp/xiaozhi
+
+      - name: Compilar
+        shell: bash
+        run: |
+          source "$IDF_PATH/export.sh"
+          cd /tmp/xiaozhi
+          python scripts/build.py bip --name bip --language pt-BR --wake-word wn9_jarvis_tts
+
+      - name: Separar os arquivos de gravação
+        run: python3 firmware/empacotar.py /tmp/xiaozhi/build saida
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bip-firmware
+          path: saida
+          if-no-files-found: error
