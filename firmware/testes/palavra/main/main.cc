@@ -1,18 +1,16 @@
-// Passa as frases de audio.bin pelos mesmos modelos que a placa usa e mostra o que acordaria.
+// Passa as frases gravadas em "audio" pelo mesmo modelo que a placa usa para "Sexta-feira" e
+// mostra quais acordariam. O modelo do "Jarvis" não roda no simulador.
 #include <cJSON.h>
 #include <esp_mn_iface.h>
 #include <esp_mn_models.h>
 #include <esp_mn_speech_commands.h>
 #include <esp_partition.h>
 #include <esp_system.h>
-#include <esp_wn_iface.h>
-#include <esp_wn_models.h>
 #include <model_path.h>
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
-#include <string>
 #include <vector>
 
 extern const char words_json[] asm("_binary_palavras_json_start");
@@ -28,8 +26,7 @@ struct Clip {
 extern "C" void app_main() {
     srmodel_list_t* models = esp_srmodel_init("model");
     char* mn_name = esp_srmodel_filter(models, ESP_MN_PREFIX, ESP_MN_ENGLISH);
-    char* wn_name = esp_srmodel_filter(models, ESP_WN_PREFIX, nullptr);
-    printf("modelos: %s %s\n", mn_name, wn_name);
+    printf("modelo: %s\n", mn_name);
 
     cJSON* words = cJSON_Parse(words_json);
     esp_mn_iface_t* mn = esp_mn_handle_from_name(mn_name);
@@ -48,7 +45,6 @@ extern "C" void app_main() {
     esp_mn_commands_update();
     mn->print_active_speech_commands(mn_data);
 
-    const esp_wn_iface_t* wn = esp_wn_handle_from_name(wn_name);
     const int mn_chunk = mn->get_samp_chunksize(mn_data);
 
     const esp_partition_t* part =
@@ -65,10 +61,8 @@ extern "C" void app_main() {
         samples.resize(clip.samples);
         ESP_ERROR_CHECK(esp_partition_read(part, clip.offset, samples.data(), clip.samples * 2));
 
-        // Sexta-feira
         int hits = 0;
         float best = 0;
-        std::string heard;
         const char* matched = "-";
         mn->clean(mn_data);
         for (size_t at = 0; at + mn_chunk <= samples.size(); at += mn_chunk) {
@@ -77,8 +71,7 @@ extern "C" void app_main() {
                 continue;
             }
             esp_mn_results_t* result = mn->get_results(mn_data);
-            heard += std::string("|") + result->raw_string;
-            if (state == ESP_MN_STATE_DETECTED) {
+            if (state == ESP_MN_STATE_DETECTED && result->num > 0 && result->command_id[0] > 0) {
                 hits++;
                 if (result->prob[0] > best) {
                     best = result->prob[0];
@@ -90,17 +83,7 @@ extern "C" void app_main() {
             mn->clean(mn_data);
         }
 
-        // Jarvis
-        int jarvis = 0;
-        model_iface_data_t* wn_data = wn->create(wn_name, DET_MODE_90);
-        const int wn_chunk = wn->get_samp_chunksize(wn_data);
-        for (size_t at = 0; at + wn_chunk <= samples.size(); at += wn_chunk) {
-            jarvis += wn->detect(wn_data, &samples[at]) == WAKENET_DETECTED;
-        }
-        wn->destroy(wn_data);
-
-        printf("R;%s;sexta=%d;p=%.3f;%s;jarvis=%d;%s\n", clip.name, hits, best, matched, jarvis,
-               heard.c_str());
+        printf("R;%s;%d;%.3f;%s\n", clip.name, hits, best, matched);
     }
     printf("FIM\n");
     fflush(stdout);

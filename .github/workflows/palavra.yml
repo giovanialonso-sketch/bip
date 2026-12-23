@@ -12,6 +12,9 @@ on:
 permissions:
   contents: read
 
+env:
+  QEMU: esp-develop-9.2.2-20261109
+
 jobs:
   vozes:
     runs-on: ubuntu-latest
@@ -22,11 +25,11 @@ jobs:
           pip install piper-tts numpy
           python -m piper_tts.download_voices | grep ^pt_BR | tee lista.txt
           xargs python -m piper_tts.download_voices --download-dir vozes < lista.txt
-          python firmware/testes/palavra/vozes.py vozes audio.bin
+          python firmware/testes/palavra/vozes.py vozes .
       - uses: actions/upload-artifact@v4
         with:
           name: frases
-          path: audio.bin
+          path: audio-*.bin
 
   testar:
     needs: vozes
@@ -37,21 +40,18 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: frases
-          path: firmware/testes/palavra
+          path: audios
+      # O simulador que vem com o ESP-IDF 6.1 trava ao ligar a placa; este, mais novo, não.
+      - name: Baixar o simulador
+        shell: bash
+        run: |
+          apt-get update -q && apt-get install -y -q libslirp0
+          curl -sSfL "https://github.com/espressif/qemu/releases/download/$QEMU/qemu-xtensa-softmmu-${QEMU//-/_}-x86_64-linux-gnu.tar.xz" | tar xJ -C /tmp
+
       - name: Compilar e simular
         shell: bash
         run: |
           source "$IDF_PATH/export.sh"
-          if ! command -v qemu-system-xtensa; then
-            python "$IDF_PATH/tools/idf_tools.py" install qemu-xtensa
-            source "$IDF_PATH/export.sh"
-          fi
-          cd firmware/testes/palavra
-          idf.py build > build.log 2>&1 || { tail -60 build.log; exit 1; }
-          cd build
-          python -m esptool --chip esp32s3 merge-bin --pad-to-size 16MB -o flash.bin @flash_args
-          (timeout 2400 qemu-system-xtensa -M esp32s3 -m 8M -nographic -no-reboot \
-            -drive file=flash.bin,if=mtd,format=raw \
-            -global driver=timer.esp32s3.timg,property=wdt_disable,value=true \
-            < /dev/null || true) | tee saida.txt | sed '/^FIM/q'
-          grep -q ^FIM saida.txt
+          idf.py -C firmware/testes/palavra build > build.log 2>&1 || { tail -60 build.log; exit 1; }
+          python firmware/testes/palavra/simular.py /tmp/qemu/bin/qemu-system-xtensa \
+            firmware/testes/palavra/build audios

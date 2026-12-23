@@ -19,6 +19,9 @@ Placa própria, em `placa/`:
 No próprio Xiaozhi, em `xiaozhi.patch`:
 
 - Duas palavras de ativação ao mesmo tempo. "Jarvis" usa um modelo pronto (WakeNet). "Sexta-feira" não tem modelo pronto: quem a reconhece é o MultiNet 7, um modelo de inglês, a partir dos sons escritos em `placa/palavras.json`.
+  - No simulador, com quatro vozes brasileiras sintéticas, "Sexta-feira" acordou em 36 de 48 tentativas, e 1 de 68 frases comuns acordou sem querer. A pior voz ficou em 4 de 12. A lista de sons foi ajustada com essas mesmas vozes, então numa casa de verdade pode ser pior.
+  - Falar o dia da semana também acorda.
+  - O teste fica em `testes/palavra/` e roda no GitHub quando `palavras.json` muda (`.github/workflows/palavra.yml`).
 - Enquanto a Sexta-feira fala, só "Jarvis" a interrompe. A placa não cancela o próprio eco, então ela acordaria ao dizer "sexta-feira" numa resposta.
 - A rede de configuração do Wi-Fi se chama `Sexta-feira-XXXX`.
 
