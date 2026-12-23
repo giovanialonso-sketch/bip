@@ -13,6 +13,7 @@ import numpy as np
 from piper_tts import PiperVoice, SynthesisConfig
 
 RATE = 16000
+PARTITION = 0xA80000  # tamanho de "audio" em partitions.csv
 SEXTA = ["Sexta-feira!", "Sexta-feira, que horas são?", "Oi, Sexta-feira."]
 JARVIS = ["Jarvis!"]
 OUTRAS = [
@@ -37,8 +38,8 @@ def speak(voice: PiperVoice, text: str, speed: float) -> np.ndarray:
     wide = np.convolve(pcm.astype(np.float32), np.hanning(5) / np.hanning(5).sum(), "same")
     out = np.interp(np.linspace(0, len(wide) - 1, size), np.arange(len(wide)), wide)
     out *= 6000 / max(1.0, np.abs(out).max())
-    pad = np.zeros(int(RATE * 0.5), np.float32)
-    return np.concatenate([pad, out, pad, pad])
+    before, after = np.zeros(int(RATE * 0.3)), np.zeros(int(RATE * 0.7))
+    return np.concatenate([before, out, after]).astype(np.float32)
 
 
 def main() -> None:
@@ -54,7 +55,7 @@ def main() -> None:
             for speed in (0.85, 1.0, 1.2):
                 clean = speak(voice, text, speed)
                 clips.append((f"sexta/{name}/{speed}/{text}", clean))
-                if speed != 1.2:
+                if speed == 1.0:
                     other = background[names[(index + 1) % len(names)]][: len(clean)]
                     noise = rng.normal(0, 60, len(clean))
                     clips.append((f"ruido/{name}/{speed}/{text}", clean + 0.25 * other + noise))
@@ -72,6 +73,8 @@ def main() -> None:
         header += struct.pack("<56sII", label, start + len(body), len(data) // 2)
         body += data
     out = struct.pack("<I", len(clips)) + header + body
+    if len(out) > PARTITION:
+        sys.exit(f"audio.bin tem {len(out)} bytes e não cabe na partição")
     Path(sys.argv[2]).write_bytes(out)
     print(len(clips), "frases,", len(out) // 1024, "KB")
 
