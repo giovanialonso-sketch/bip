@@ -1,0 +1,57 @@
+name: Teste da palavra de ativação
+
+# Roda os modelos de voz da placa num simulador de ESP32-S3, com vozes brasileiras sintéticas.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "firmware/testes/palavra/**"
+      - "firmware/placa/palavras.json"
+      - ".github/workflows/palavra.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  vozes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Criar as frases
+        run: |
+          pip install piper-tts numpy
+          python -m piper.download_voices --download-dir vozes \
+            pt_BR-faber-medium pt_BR-cadu-medium pt_BR-jeff-medium pt_BR-edresson-low
+          python firmware/testes/palavra/vozes.py vozes audio.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frases
+          path: audio.bin
+
+  testar:
+    needs: vozes
+    runs-on: ubuntu-latest
+    container: espressif/idf:release-v6.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: frases
+          path: firmware/testes/palavra
+      - name: Compilar e simular
+        shell: bash
+        run: |
+          source "$IDF_PATH/export.sh"
+          if ! command -v qemu-system-xtensa; then
+            python "$IDF_PATH/tools/idf_tools.py" install qemu-xtensa
+            source "$IDF_PATH/export.sh"
+          fi
+          cd firmware/testes/palavra
+          idf.py build > build.log 2>&1 || { tail -60 build.log; exit 1; }
+          cd build
+          python -m esptool --chip esp32s3 merge-bin --pad-to-size 16MB -o flash.bin @flash_args
+          (timeout 2400 qemu-system-xtensa -M esp32s3 -m 8M -nographic -no-reboot \
+            -drive file=flash.bin,if=mtd,format=raw \
+            -global driver=timer.esp32s3.timg,property=wdt_disable,value=true \
+            < /dev/null || true) | tee saida.txt | sed '/^FIM/q'
+          grep -q ^FIM saida.txt

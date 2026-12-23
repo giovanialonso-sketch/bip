@@ -5,7 +5,13 @@ on:
   push:
     paths:
       - "firmware/**"
+      - "!firmware/testes/palavra/**"
       - ".github/workflows/firmware.yml"
+
+# Um firmware mais novo no mesmo ramo substitui a compilação anterior.
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write # para guardar o firmware pronto no próprio ramo
@@ -62,4 +68,6 @@ jobs:
           git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               commit -m "Firmware compilado para a página de gravação"
+          # O ramo pode ter andado enquanto compilava.
+          git pull --rebase origin "$BRANCH"
           git push origin "HEAD:$BRANCH"
