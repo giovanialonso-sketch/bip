@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from piper import PiperVoice, SynthesisConfig
+from piper_tts import PiperVoice, SynthesisConfig
 
 RATE = 16000
 SEXTA = ["Sexta-feira!", "Sexta-feira, que horas são?", "Oi, Sexta-feira."]

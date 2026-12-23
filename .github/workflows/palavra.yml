@@ -20,8 +20,8 @@ jobs:
       - name: Criar as frases
         run: |
           pip install piper-tts numpy
-          python -m piper.download_voices --download-dir vozes \
-            pt_BR-faber-medium pt_BR-cadu-medium pt_BR-jeff-medium pt_BR-edresson-low
+          python -m piper_tts.download_voices | grep ^pt_BR | tee lista.txt
+          xargs python -m piper_tts.download_voices --download-dir vozes < lista.txt
           python firmware/testes/palavra/vozes.py vozes audio.bin
       - uses: actions/upload-artifact@v4
         with:
