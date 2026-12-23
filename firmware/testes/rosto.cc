@@ -37,7 +37,8 @@ int main() {
             for (int x = 0; x < BipFace::kWidth; x++) {
                 const bool on = face.Lit(x, y);
                 lit += on;
-                edge += on && (x == 0 || x == BipFace::kWidth - 1 || y == BipFace::kHeight - 1);
+                edge += on && (x == 0 || x == BipFace::kWidth - 1 || y == 0 ||
+                               y == BipFace::kHeight - 1);
                 image[(i / kCols * cell_h + y) * cell_w * kCols + i % kCols * cell_w + x] =
                     on ? 255 : 0;
             }
@@ -54,16 +55,23 @@ int main() {
         if (frame % 50 == 0) {
             face.SetEmotion(names[frame / 50 % 22].c_str());
             face.SetTalking(frame % 100 == 0);
+            face.SetCompact(frame / 50 % 3 == 0);
         }
         face.Step(0.06f);
-        int lit = 0;
+        // No modo compacto, nada pode acender na faixa de avisos.
+        const int top = face.compact() ? BipFace::kStatusHeight : 0;
+        int lit = 0, leaked = 0;
         for (int y = 0; y < BipFace::kHeight; y++) {
             for (int x = 0; x < BipFace::kWidth; x++) {
-                lit += face.Lit(x, y);
+                const bool on = face.Lit(x, y);
+                lit += on;
+                leaked += on && (x == 0 || x == BipFace::kWidth - 1 || y <= top - 1 ||
+                                 y == 0 || y == BipFace::kHeight - 1);
             }
         }
-        if (lit < 40 || lit > 2600) {
-            printf("FALHOU: quadro %d com %d pixels acesos\n", frame, lit);
+        if (lit < 40 || leaked > 0 || lit > 5200) {
+            printf("FALHOU: quadro %d com %d pixels acesos, %d fora do lugar\n", frame, lit,
+                   leaked);
             failures++;
         }
     }

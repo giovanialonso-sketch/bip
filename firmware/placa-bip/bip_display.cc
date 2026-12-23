@@ -83,11 +83,31 @@ void BipDisplay::Tick() {
     }
     face_.SetListening(state == kDeviceStateListening);
     face_.SetTalking(state == kDeviceStateSpeaking || state == kDeviceStateNotifying);
+    // Só durante a conversa e o descanso os olhos ocupam a tela inteira. Nos outros estados, e
+    // quando chega um aviso (timer, por exemplo), a faixa de cima volta a aparecer.
+    const bool full = state == kDeviceStateIdle || state == kDeviceStateConnecting ||
+                      state == kDeviceStateListening || state == kDeviceStateSpeaking ||
+                      state == kDeviceStateNotifying;
+    const bool notice = notification_label_ != nullptr &&
+                        !lv_obj_has_flag(notification_label_, LV_OBJ_FLAG_HIDDEN);
+    SetCompact(!full || notice);
     face_.Step(dt);
 
     if (!lv_obj_has_flag(canvas_, LV_OBJ_FLAG_HIDDEN)) {
         Draw();
     }
+}
+
+// O canvas é opaco: para mostrar a faixa de avisos, ele passa a cobrir só a parte de baixo.
+void BipDisplay::SetCompact(bool on) {
+    if (face_.compact() == on) {
+        return;
+    }
+    face_.SetCompact(on);
+    const int top = on ? BipFace::kStatusHeight : 0;
+    lv_canvas_set_buffer(canvas_, pixels_.data() + top * BipFace::kWidth, BipFace::kWidth,
+                         BipFace::kHeight - top, LV_COLOR_FORMAT_RGB565);
+    lv_obj_align(canvas_, LV_ALIGN_BOTTOM_MID, 0, 0);
 }
 
 void BipDisplay::Draw() {

@@ -6,12 +6,12 @@ Programa que roda na placa do robô. É o [Xiaozhi](https://github.com/78/xiaozh
 
 ## Peças
 
-ESP32-S3 N16R8, microfone INMP441, amplificador MAX98357A e OLED SSD1306 128x64. Os pinos estão em `placa-bip/config.h` e são os mesmos da placa `bread-compact-wifi` do Xiaozhi.
+ESP32-S3 N16R8, microfone INMP441, amplificador MAX98357A e OLED 128x64 I2C de 4 pinos: a de 2,42" (SSD1309), que é a da case, ou a de 0,96" (SSD1306). A de 2,42" ainda não foi testada. Os pinos estão em `placa-bip/config.h` e são os mesmos da placa `bread-compact-wifi` do Xiaozhi.
 
 ## O que a placa `bip` acrescenta
 
-- `bip_face`: o rosto do app, com as mesmas expressões, desenhado para a tela preto e branco.
-- `bip_display`: mostra o rosto, e troca para texto só nos avisos (Wi-Fi, código de ativação, erros).
+- `bip_face`: o rosto do Bip na tela preto e branco, só com os olhos. Eles pulsam enquanto o Bip fala.
+- `bip_display`: mostra os olhos na tela inteira, o que esconde o relógio e o ícone do Wi-Fi. Eles encolhem quando chega um aviso curto, como o de um timer, e dão lugar ao texto nos avisos maiores (Wi-Fi, código de ativação, erros).
 - `bip_timers`: timers, lembretes e sessões de foco por voz. Tocam sem internet, mas se perdem se a placa desligar.
 
 ## E o Troko?

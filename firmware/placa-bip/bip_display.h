@@ -19,6 +19,7 @@ public:
 
 private:
     void Tick();
+    void SetCompact(bool on);
     void Draw();
 
     BipFace face_;
