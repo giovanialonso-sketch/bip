@@ -1,0 +1,13 @@
+{
+    "language": "en",
+    "duration": 3000,
+    "threshold": 0.2,
+    "commands": [
+        {"command": "SfSTc FdRc", "text": "Sexta-feira", "action": "wake"},
+        {"command": "SfSTc FdDc", "text": "Sexta-feira", "action": "wake"},
+        {"command": "SfSTc FdTc", "text": "Sexta-feira", "action": "wake"},
+        {"command": "SdSTc FdRc", "text": "Sexta-feira", "action": "wake"},
+        {"command": "SdSTc FdDc", "text": "Sexta-feira", "action": "wake"},
+        {"command": "SdSTc FdTc", "text": "Sexta-feira", "action": "wake"}
+    ]
+}

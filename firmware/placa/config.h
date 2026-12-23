@@ -32,4 +32,7 @@
 #define DISPLAY_MIRROR_X true
 #define DISPLAY_MIRROR_Y true
 
+// Desenho do visor: kBars (barras de som) ou kWave (onda)
+#define DISPLAY_STYLE    SoundBars::Style::kBars
+
 #endif  // _BOARD_CONFIG_H_

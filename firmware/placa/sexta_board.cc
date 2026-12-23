@@ -1,4 +1,4 @@
-// Placa do Bip: ESP32-S3 + INMP441 + MAX98357A + OLED SSD1306 128x64.
+// Placa da Sexta-feira: ESP32-S3 + INMP441 + MAX98357A + OLED SSD1306 128x64.
 // Derivada de main/boards/bread-compact-wifi do Xiaozhi (licença MIT).
 
 #include <driver/i2c_master.h>
@@ -10,23 +10,54 @@
 
 #include "application.h"
 #include "assets/lang_config.h"
-#include "bip_display.h"
-#include "bip_timers.h"
+#include "sexta_display.h"
+#include "sexta_timers.h"
+#include "sound_bars.h"
 #include "button.h"
 #include "codecs/no_audio_codec.h"
 #include "config.h"
 #include "led/single_led.h"
 #include "wifi_board.h"
 
-#define TAG "Bip"
+#define TAG "Sexta"
 
-class BipBoard : public WifiBoard {
+// Som da placa, com um medidor em cada ponta para o visor acompanhar o áudio de verdade.
+class MeteredCodec : public NoAudioCodecSimplex {
+public:
+    MeteredCodec(SoundMeter& microphone, SoundMeter& speaker)
+        : NoAudioCodecSimplex(AUDIO_INPUT_SAMPLE_RATE, AUDIO_OUTPUT_SAMPLE_RATE,
+                              AUDIO_I2S_SPK_GPIO_BCLK, AUDIO_I2S_SPK_GPIO_LRCK,
+                              AUDIO_I2S_SPK_GPIO_DOUT, AUDIO_I2S_MIC_GPIO_SCK,
+                              AUDIO_I2S_MIC_GPIO_WS, AUDIO_I2S_MIC_GPIO_DIN),
+          microphone_(microphone),
+          speaker_(speaker) {}
+
+protected:
+    int Read(int16_t* dest, int samples) override {
+        const int count = NoAudioCodecSimplex::Read(dest, samples);
+        microphone_.Push(dest, count, input_sample_rate());
+        return count;
+    }
+
+    int Write(const int16_t* data, int samples) override {
+        speaker_.Push(data, samples, output_sample_rate());
+        return NoAudioCodecSimplex::Write(data, samples);
+    }
+
+private:
+    SoundMeter& microphone_;
+    SoundMeter& speaker_;
+};
+
+class SextaBoard : public WifiBoard {
 private:
     Button boot_button_;
     Button volume_up_button_;
     Button volume_down_button_;
     Display* display_ = nullptr;
-    BipTimers timers_;
+    SextaTimers timers_;
+    SoundMeter microphone_meter_;
+    SoundMeter speaker_meter_;
 
     void InitializeDisplay() {
         i2c_master_bus_config_t bus_config = {};
@@ -60,15 +91,16 @@ private:
 
         ESP_ERROR_CHECK(esp_lcd_panel_reset(panel));
         if (esp_lcd_panel_init(panel) != ESP_OK) {
-            // Sem tela o Bip ainda ouve e fala, o que ajuda a achar erro de ligação.
+            // Sem tela a Sexta-feira ainda ouve e fala, o que ajuda a achar erro de ligação.
             ESP_LOGE(TAG, "OLED nao respondeu; confira SDA=41, SCL=42, 3V3 e GND");
             display_ = new NoDisplay();
             return;
         }
         ESP_ERROR_CHECK(esp_lcd_panel_invert_color(panel, false));
         ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel, true));
-        display_ = new BipDisplay(panel_io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_MIRROR_X,
-                                  DISPLAY_MIRROR_Y);
+        display_ = new SextaDisplay(panel_io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_MIRROR_X,
+                                    DISPLAY_MIRROR_Y, DISPLAY_STYLE, microphone_meter_,
+                                    speaker_meter_);
     }
 
     void ChangeVolume(int delta) {
@@ -96,7 +128,7 @@ private:
     }
 
 public:
-    BipBoard()
+    SextaBoard()
         : boot_button_(BOOT_BUTTON_GPIO),
           volume_up_button_(VOLUME_UP_BUTTON_GPIO),
           volume_down_button_(VOLUME_DOWN_BUTTON_GPIO) {
@@ -111,14 +143,11 @@ public:
     }
 
     AudioCodec* GetAudioCodec() override {
-        static NoAudioCodecSimplex codec(
-            AUDIO_INPUT_SAMPLE_RATE, AUDIO_OUTPUT_SAMPLE_RATE, AUDIO_I2S_SPK_GPIO_BCLK,
-            AUDIO_I2S_SPK_GPIO_LRCK, AUDIO_I2S_SPK_GPIO_DOUT, AUDIO_I2S_MIC_GPIO_SCK,
-            AUDIO_I2S_MIC_GPIO_WS, AUDIO_I2S_MIC_GPIO_DIN);
+        static MeteredCodec codec(microphone_meter_, speaker_meter_);
         return &codec;
     }
 
     Display* GetDisplay() override { return display_; }
 };
 
-DECLARE_BOARD(BipBoard);
+DECLARE_BOARD(SextaBoard);

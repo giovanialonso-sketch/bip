@@ -1,18 +1,26 @@
-# Firmware do Bip
+# Firmware da Sexta-feira
 
-Programa que roda na placa do robô. É o [Xiaozhi](https://github.com/78/xiaozhi-esp32) v2.6.0 (licença MIT, em `LICENSE-xiaozhi`) mais uma placa própria, a `bip`.
+Programa que roda na placa do robô. É o [Xiaozhi](https://github.com/78/xiaozhi-esp32) v2.6.0 (licença MIT, em `LICENSE-xiaozhi`) mais uma placa própria, a `sexta-feira`.
 
-**Para gravar, use a página [Gravar o Bip na placa](https://giovanialonso-sketch.github.io/bip/gravar/)**, no Chrome ou Edge de um computador. Ela também traz as ligações e a configuração.
+**Para gravar, use a página [Gravar a Sexta-feira na placa](https://giovanialonso-sketch.github.io/bip/gravar/)**, no Chrome ou Edge de um computador. Ela também traz as ligações e a configuração.
 
 ## Peças
 
-ESP32-S3 N16R8, microfone INMP441, amplificador MAX98357A e OLED 128x64 I2C de 4 pinos: a de 2,42" (SSD1309), que é a da case, ou a de 0,96" (SSD1306). A de 2,42" ainda não foi testada. Os pinos estão em `placa-bip/config.h` e são os mesmos da placa `bread-compact-wifi` do Xiaozhi.
+ESP32-S3 N16R8, microfone INMP441, amplificador MAX98357A e OLED 128x64 I2C de 4 pinos: a de 2,42" (SSD1309), que é a da case, ou a de 0,96" (SSD1306). A de 2,42" ainda não foi testada. Os pinos estão em `placa/config.h` e são os mesmos da placa `bread-compact-wifi` do Xiaozhi.
 
-## O que a placa `bip` acrescenta
+## O que muda em relação ao Xiaozhi
 
-- `bip_face`: o rosto do Bip na tela preto e branco, só com os olhos. Eles pulsam enquanto o Bip fala.
-- `bip_display`: mostra os olhos na tela inteira, o que esconde o relógio e o ícone do Wi-Fi. Eles encolhem quando chega um aviso curto, como o de um timer, e dão lugar ao texto nos avisos maiores (Wi-Fi, código de ativação, erros).
-- `bip_timers`: timers, lembretes e sessões de foco por voz. Tocam sem internet, mas se perdem se a placa desligar.
+Placa própria, em `placa/`:
+
+- `sound_bars`: o visor, com barras de som que nascem no centro. Elas seguem o volume real: o da voz da Sexta-feira quando ela fala e o do microfone quando ela ouve. Para trocar por uma onda, mude `DISPLAY_STYLE` em `config.h` para `kWave`.
+- `sexta_display`: mostra as barras na tela inteira, o que esconde o relógio e o ícone do Wi-Fi. Elas encolhem quando chega um aviso curto, como o de um timer, e dão lugar ao texto nos avisos maiores (Wi-Fi, código de ativação, erros).
+- `sexta_timers`: timers, lembretes e sessões de foco por voz. Tocam sem internet, mas se perdem se a placa desligar.
+
+No próprio Xiaozhi, em `xiaozhi.patch`:
+
+- Duas palavras de ativação ao mesmo tempo. "Jarvis" usa um modelo pronto (WakeNet). "Sexta-feira" não tem modelo pronto: quem a reconhece é o MultiNet 7, um modelo de inglês, a partir dos sons escritos em `placa/palavras.json`.
+- Enquanto a Sexta-feira fala, só "Jarvis" a interrompe. A placa não cancela o próprio eco, então ela acordaria ao dizer "sexta-feira" numa resposta.
+- A rede de configuração do Wi-Fi se chama `Sexta-feira-XXXX`.
 
 ## E o Troko?
 
@@ -28,5 +36,5 @@ Para compilar no computador, com o ESP-IDF 6.1:
 git clone --depth 1 --branch v2.6.0 https://github.com/78/xiaozhi-esp32
 python3 firmware/instalar_placa.py xiaozhi-esp32
 cd xiaozhi-esp32
-python scripts/build.py bip --name bip --language pt-BR --wake-word wn9_jarvis_tts
+python scripts/build.py sexta-feira --name sexta-feira --language pt-BR --wake-word wn9_jarvis_tts
 ```

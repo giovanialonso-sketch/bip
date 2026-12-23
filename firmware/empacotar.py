@@ -26,7 +26,7 @@ def main() -> None:
         print(f"{offset:>10} {source.stat().st_size:>9} {source.name}")
 
     manifest = {
-        "name": "Bip",
+        "name": "Sexta-feira",
         "version": project["project_version"],
         "new_install_prompt_erase": True,
         "builds": [{"chipFamily": "ESP32-S3", "parts": parts}],

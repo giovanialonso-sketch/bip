@@ -1,4 +1,4 @@
-name: Firmware do Bip
+name: Firmware da Sexta-feira
 
 on:
   workflow_dispatch:
@@ -20,11 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Testar o rosto
+      - name: Testar o visor
         run: |
-          g++ -std=c++20 -Wall -Wextra -Werror -Ifirmware/placa-bip \
-            firmware/testes/rosto.cc firmware/placa-bip/bip_face.cc -o /tmp/rosto
-          /tmp/rosto
+          g++ -std=c++20 -Wall -Wextra -Werror -Ifirmware/placa \
+            firmware/testes/visor.cc firmware/placa/sound_bars.cc -o /tmp/visor
+          /tmp/visor
 
       - name: Baixar o Xiaozhi e instalar a placa
         run: |
@@ -36,14 +36,14 @@ jobs:
         run: |
           source "$IDF_PATH/export.sh"
           cd /tmp/xiaozhi
-          python scripts/build.py bip --name bip --language pt-BR --wake-word wn9_jarvis_tts
+          python scripts/build.py sexta-feira --name sexta-feira --language pt-BR --wake-word wn9_jarvis_tts
 
       - name: Separar os arquivos de gravação
         run: python3 firmware/empacotar.py /tmp/xiaozhi/build saida
 
       - uses: actions/upload-artifact@v4
         with:
-          name: bip-firmware
+          name: sexta-feira-firmware
           path: saida
           if-no-files-found: error
 

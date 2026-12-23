@@ -1,4 +1,4 @@
-#include "bip_timers.h"
+#include "sexta_timers.h"
 
 #include <algorithm>
 
@@ -17,13 +17,13 @@ constexpr int kRings = 6;
 constexpr int64_t kTickUs = 2 * 1000 * 1000;
 }  // namespace
 
-void BipTimers::RegisterTools() {
+void SextaTimers::RegisterTools() {
     esp_timer_create_args_t args = {};
     args.callback = [](void* self) {
-        Application::GetInstance().Schedule([self]() { static_cast<BipTimers*>(self)->Tick(); });
+        Application::GetInstance().Schedule([self]() { static_cast<SextaTimers*>(self)->Tick(); });
     };
     args.arg = this;
-    args.name = "bip_timers";
+    args.name = "sexta_timers";
     ESP_ERROR_CHECK(esp_timer_create(&args, &clock_));
 
     auto& mcp = McpServer::GetInstance();
@@ -58,7 +58,7 @@ void BipTimers::RegisterTools() {
                 });
 }
 
-int BipTimers::Add(int seconds, const std::string& label) {
+int SextaTimers::Add(int seconds, const std::string& label) {
     if (timers_.size() >= kMaxTimers) {
         return -1;
     }
@@ -67,7 +67,7 @@ int BipTimers::Add(int seconds, const std::string& label) {
     return next_id_++;
 }
 
-std::string BipTimers::List() const {
+std::string SextaTimers::List() const {
     cJSON* list = cJSON_CreateArray();
     for (const auto& timer : timers_) {
         cJSON* item = cJSON_CreateObject();
@@ -84,13 +84,13 @@ std::string BipTimers::List() const {
     return result;
 }
 
-bool BipTimers::Cancel(int id) {
+bool SextaTimers::Cancel(int id) {
     const bool found = std::erase_if(timers_, [id](const Timer& t) { return t.id == id; }) > 0;
     UpdateClock();
     return found;
 }
 
-bool BipTimers::StopRinging() {
+bool SextaTimers::StopRinging() {
     if (rings_left_ == 0) {
         return false;
     }
@@ -100,7 +100,7 @@ bool BipTimers::StopRinging() {
     return true;
 }
 
-void BipTimers::Tick() {
+void SextaTimers::Tick() {
     const int64_t now = esp_timer_get_time();
     for (auto it = timers_.begin(); it != timers_.end();) {
         if (it->due_us <= now) {
@@ -129,7 +129,7 @@ void BipTimers::Tick() {
     UpdateClock();
 }
 
-void BipTimers::UpdateClock() {
+void SextaTimers::UpdateClock() {
     const bool needed = !timers_.empty() || rings_left_ > 0;
     const bool active = esp_timer_is_active(clock_);
     if (needed && !active) {

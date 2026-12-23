@@ -1,5 +1,5 @@
-#ifndef BIP_TIMERS_H
-#define BIP_TIMERS_H
+#ifndef SEXTA_TIMERS_H
+#define SEXTA_TIMERS_H
 
 #include <esp_timer.h>
 
@@ -9,7 +9,7 @@
 
 // Timers e lembretes por voz. Contam na própria placa, então tocam mesmo sem internet, mas se
 // perdem se a placa for desligada. Tudo aqui roda na tarefa principal do aplicativo.
-class BipTimers {
+class SextaTimers {
 public:
     void RegisterTools();
     bool StopRinging();  // true se havia um alarme tocando
@@ -34,4 +34,4 @@ private:
     esp_timer_handle_t clock_ = nullptr;
 };
 
-#endif  // BIP_TIMERS_H
+#endif  // SEXTA_TIMERS_H
