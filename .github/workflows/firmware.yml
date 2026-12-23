@@ -65,9 +65,9 @@ jobs:
           cp saida/* gravar/firmware/
           git add gravar/firmware
           if git diff --cached --quiet; then exit 0; fi
-          git -c user.name="github-actions[bot]" \
-              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-              commit -m "Firmware compilado para a página de gravação"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Firmware compilado para a página de gravação"
           # O ramo pode ter andado enquanto compilava.
           git pull --rebase origin "$BRANCH"
           git push origin "HEAD:$BRANCH"
