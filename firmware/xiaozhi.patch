@@ -1,0 +1,240 @@
+diff --git a/main/audio/engines/afe_audio_engine.cc b/main/audio/engines/afe_audio_engine.cc
+index e245876..60395ef 100644
+--- a/main/audio/engines/afe_audio_engine.cc
++++ b/main/audio/engines/afe_audio_engine.cc
+@@ -10,6 +10,7 @@
+ #include <esp_timer.h>
+ #include <esp_vadn_models.h>
+ 
++#include "application.h"
+ #include "audio_service.h"
+ #include "wake_words/custom_wake_word.h"
+ 
+@@ -95,9 +96,10 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
+             ESP_LOGE(TAG, "Failed to initialize MultiNet wake-word detector");
+             custom_wake_word_.reset();
+             wake_detector_ = WakeDetector::kNone;
+-            return false;
+         }
+-    } else if (wakenet_model_name != nullptr) {
++    }
++    wakenet_active_ = wakenet_model_name != nullptr;
++    if (wakenet_active_ && wake_detector_ == WakeDetector::kNone) {
+         wake_detector_ = WakeDetector::kWakeNet;
+ #if CONFIG_SEND_WAKE_WORD_DATA
+         if (!wake_word_audio_cache_.Initialize(16000 * 2)) {
+@@ -140,10 +142,10 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
+     if (vad_model_name != nullptr) {
+         afe_config->vad_model_name = vad_model_name;
+     }
+-    afe_config->wakenet_init = wake_detector_ == WakeDetector::kWakeNet;
++    afe_config->wakenet_init = wakenet_active_;
+     afe_config->wakenet_model_name = nullptr;
+     afe_config->wakenet_model_name_2 = nullptr;
+-    if (wake_detector_ == WakeDetector::kWakeNet && models_ != nullptr) {
++    if (wakenet_active_ && models_ != nullptr) {
+         std::vector<char*> wakenet_models;
+         for (int i = 0; i < models_->num; ++i) {
+             char* name = models_->model_name[i];
+@@ -201,7 +203,7 @@ bool AfeAudioEngine::Initialize(AudioCodec* codec, int frame_duration_ms,
+         return false;
+     }
+ 
+-    if (wake_detector_ == WakeDetector::kWakeNet) {
++    if (wakenet_active_) {
+         afe_iface_->disable_wakenet(afe_data_);
+     }
+     if (codec_->input_reference()) {
+@@ -318,7 +320,9 @@ void AfeAudioEngine::EnableDeviceAec(bool enable) {
+ bool AfeAudioEngine::HasWakeWord() const { return wake_detector_ != WakeDetector::kNone; }
+ 
+ std::vector<std::string> AfeAudioEngine::GetWakeWords() const {
+-    return custom_wake_word_ ? custom_wake_word_->GetWakeWords() : wake_words_;
++    auto words = custom_wake_word_ ? custom_wake_word_->GetWakeWords() : std::vector<std::string>{};
++    words.insert(words.end(), wake_words_.begin(), wake_words_.end());
++    return words;
+ }
+ 
+ bool AfeAudioEngine::IsWakeWordDetectionEnabled() const {
+@@ -384,7 +388,7 @@ void AfeAudioEngine::UpdateAecState() {
+ 
+ void AfeAudioEngine::ApplyAfeControls() {
+     EventBits_t bits = xEventGroupGetBits(event_group_);
+-    if (wake_detector_ == WakeDetector::kWakeNet) {
++    if (wakenet_active_) {
+         if (bits & kWakeWordEnabled) {
+             afe_iface_->enable_wakenet(afe_data_);
+         } else {
+@@ -453,12 +457,20 @@ void AfeAudioEngine::ProcessingTask() {
+ 
+ void AfeAudioEngine::HandleWakeWordResult(const afe_fetch_result_t* result) {
+     if (wake_detector_ == WakeDetector::kMultiNet) {
+-        custom_wake_word_->FeedMono(result->data, result->data_size / sizeof(int16_t));
+-        return;
++        // Without echo cancellation the device hears itself, so it must not wake up when its own
++        // answer contains the custom word. WakeNet still allows interrupting the answer.
++        const DeviceState state = Application::GetInstance().GetDeviceState();
++        const bool detect = state != kDeviceStateSpeaking && state != kDeviceStateNotifying;
++        custom_wake_word_->FeedMono(result->data, result->data_size / sizeof(int16_t), detect);
++        if (!wakenet_active_ || (xEventGroupGetBits(event_group_) & kWakeWordEnabled) == 0) {
++            return;
++        }
+     }
+ 
+ #if CONFIG_SEND_WAKE_WORD_DATA
+-    wake_word_audio_cache_.Store(result->data, result->data_size / sizeof(int16_t));
++    if (wake_detector_ == WakeDetector::kWakeNet) {
++        wake_word_audio_cache_.Store(result->data, result->data_size / sizeof(int16_t));
++    }
+ #endif
+     if (result->wakeup_state != WAKENET_DETECTED) {
+         return;
+@@ -471,6 +483,9 @@ void AfeAudioEngine::HandleWakeWordResult(const afe_fetch_result_t* result) {
+     }
+ 
+     last_detected_wake_word_ = wake_words_[model_index];
++    if (custom_wake_word_) {
++        custom_wake_word_->Stop();
++    }
+     xEventGroupClearBits(event_group_, kWakeWordEnabled);
+     // UpdateActiveState marks the AFE controls dirty; the next loop iteration
+     // of ProcessingTask disables WakeNet via ApplyAfeControls.
+diff --git a/main/audio/engines/afe_audio_engine.h b/main/audio/engines/afe_audio_engine.h
+index ad262b6..56d7bbc 100644
+--- a/main/audio/engines/afe_audio_engine.h
++++ b/main/audio/engines/afe_audio_engine.h
+@@ -81,6 +81,8 @@ private:
+     // uses it to reject a fetch result produced before a disable/re-enable cycle.
+     std::atomic<uint32_t> control_generation_{0};
+     WakeDetector wake_detector_ = WakeDetector::kNone;
++    // WakeNet runs inside the AFE, alone or next to the MultiNet custom wake word.
++    bool wakenet_active_ = false;
+ 
+     std::unique_ptr<CustomWakeWord> custom_wake_word_;
+     std::vector<std::string> wake_words_;
+diff --git a/main/audio/wake_words/custom_wake_word.cc b/main/audio/wake_words/custom_wake_word.cc
+index 8759ef4..fb108c6 100644
+--- a/main/audio/wake_words/custom_wake_word.cc
++++ b/main/audio/wake_words/custom_wake_word.cc
+@@ -122,7 +122,13 @@ bool CustomWakeWord::Initialize(AudioCodec* codec, srmodel_list_t* models_list)
+     input_buffer_.reserve(multinet_->get_samp_chunksize(multinet_model_data_));
+     esp_mn_commands_clear();
+     for (int i = 0; i < commands_.size(); i++) {
+-        esp_mn_commands_add(i + 1, commands_[i].command.c_str());
++        // The English model works on phonemes: the command is already written with them.
++        const char* command = commands_[i].command.c_str();
++        if (language_ == "en") {
++            esp_mn_commands_phoneme_add(i + 1, command, command);
++        } else {
++            esp_mn_commands_add(i + 1, command);
++        }
+     }
+     esp_mn_commands_update();
+     
+@@ -164,14 +170,15 @@ void CustomWakeWord::Stop() {
+ }
+ 
+ void CustomWakeWord::Feed(const std::vector<int16_t>& data) {
+-    FeedSamples(data.data(), data.size(), false);
++    FeedSamples(data.data(), data.size(), false, true);
+ }
+ 
+-void CustomWakeWord::FeedMono(const int16_t* data, size_t samples) {
+-    FeedSamples(data, samples, true);
++void CustomWakeWord::FeedMono(const int16_t* data, size_t samples, bool detect) {
++    FeedSamples(data, samples, true, detect);
+ }
+ 
+-void CustomWakeWord::FeedSamples(const int16_t* data, size_t samples, bool mono) {
++void CustomWakeWord::FeedSamples(const int16_t* data, size_t samples, bool mono,
++                                 bool detect) {
+     if (multinet_model_data_ == nullptr || data == nullptr || samples == 0) {
+         return;
+     }
+@@ -196,6 +203,10 @@ void CustomWakeWord::FeedSamples(const int16_t* data, size_t samples, bool mono)
+ #if CONFIG_SEND_WAKE_WORD_DATA
+         wake_word_audio_cache_.Store(input_buffer_.data(), chunksize);
+ #endif
++        if (!detect) {
++            input_buffer_.erase(input_buffer_.begin(), input_buffer_.begin() + chunksize);
++            continue;
++        }
+ 
+         esp_mn_state_t mn_state = multinet_->detect(multinet_model_data_, input_buffer_.data());
+         
+@@ -204,6 +215,11 @@ void CustomWakeWord::FeedSamples(const int16_t* data, size_t samples, bool mono)
+             for (int i = 0; i < mn_result->num && running_; i++) {
+                 ESP_LOGI(TAG, "Custom wake word detected: command_id=%d, string=%s, prob=%f", 
+                         mn_result->command_id[i], mn_result->string, mn_result->prob[i]);
++                // MultiNet sometimes fills the list with empty results.
++                if (mn_result->command_id[i] < 1 ||
++                    mn_result->command_id[i] > static_cast<int>(commands_.size())) {
++                    continue;
++                }
+                 auto& command = commands_[mn_result->command_id[i] - 1];
+                 if (command.action == "wake") {
+                     last_detected_wake_word_ = command.text;
+diff --git a/main/audio/wake_words/custom_wake_word.h b/main/audio/wake_words/custom_wake_word.h
+index 9284cc4..9da83d9 100644
+--- a/main/audio/wake_words/custom_wake_word.h
++++ b/main/audio/wake_words/custom_wake_word.h
+@@ -27,7 +27,8 @@ public:
+ 
+     bool Initialize(AudioCodec* codec, srmodel_list_t* models_list);
+     void Feed(const std::vector<int16_t>& data);
+-    void FeedMono(const int16_t* data, size_t samples);
++    // With detect=false the audio is only kept to be sent to the server.
++    void FeedMono(const int16_t* data, size_t samples, bool detect = true);
+     void OnWakeWordDetected(std::function<void(const std::string& wake_word)> callback);
+     void Start();
+     void Stop();
+@@ -70,7 +71,7 @@ private:
+     std::mutex wake_word_mutex_;
+     std::condition_variable wake_word_cv_;
+ 
+-    void FeedSamples(const int16_t* data, size_t samples, bool mono);
++    void FeedSamples(const int16_t* data, size_t samples, bool mono, bool detect);
+     void ParseWakenetModelConfig();
+ };
+ 
+diff --git a/main/boards/common/wifi_board.cc b/main/boards/common/wifi_board.cc
+index 1c48fad..db14d6d 100644
+--- a/main/boards/common/wifi_board.cc
++++ b/main/boards/common/wifi_board.cc
+@@ -54,7 +54,7 @@ void WifiBoard::StartNetwork() {
+ 
+     // Initialize WiFi manager
+     WifiManagerConfig config;
+-    config.ssid_prefix = "Xiaozhi";
++    config.ssid_prefix = "Sexta-feira";
+     config.language = Lang::CODE;
+     config.show_ota_config = true;
+     config.show_sleep_config = true;
+diff --git a/scripts/build_default_assets.py b/scripts/build_default_assets.py
+index d7abd36..dc19c7c 100755
+--- a/scripts/build_default_assets.py
++++ b/scripts/build_default_assets.py
+@@ -1028,8 +1028,10 @@ def main():
+         print("Please select appropriate CONFIG_SR_MN_* options in menuconfig, or disable USE_CUSTOM_WAKE_WORD")
+         sys.exit(1)
+     
+-    # 3. Only package multinet models if USE_CUSTOM_WAKE_WORD=y
+-    if wake_word_config['use_custom_wake_word']:
++    # 3. Only package multinet models if USE_CUSTOM_WAKE_WORD=y or the board has its own words
++    board_words_path = os.path.join(
++        os.path.dirname(os.path.abspath(__file__)), "../main/boards/sexta-feira/palavras.json")
++    if wake_word_config['use_custom_wake_word'] or os.path.exists(board_words_path):
+         multinet_model_paths = get_multinet_model_paths(multinet_model_names, args.esp_sr_model_path)
+     elif multinet_model_names:
+         print(f"  Note: Found multinet models {multinet_model_names} but USE_CUSTOM_WAKE_WORD is disabled, skipping")
+@@ -1084,6 +1086,10 @@ def main():
+         print(f"  wake word language: {language}")
+         print(f"  wake word threshold: {custom_wake_word_config['threshold']}")
+ 
++    if multinet_model_paths and os.path.exists(board_words_path):
++        with open(board_words_path, encoding='utf-8') as f:
++            multinet_model_info = json.load(f)
++
+     if args.base_assets:
+         try:
+             configure_assets_models(

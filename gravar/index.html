@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gravar a Sexta-feira na placa</title>
+<link rel="icon" href="../icon-192.png">
+<script type="module" src="ferramenta/install-button.js"></script>
+<style>
+:root{--fundo:#05070b;--painel:#10161f;--linha:#223041;--texto:#e8eef5;--fraco:#9fb0c3;--cor:#3fe0ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fundo);color:var(--texto);font:17px/1.55 system-ui,sans-serif}
+main{max-width:680px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:30px;line-height:1.2;margin:0 0 8px}
+h2{font-size:20px;margin:36px 0 10px}
+p{margin:0 0 12px}
+a{color:var(--cor)}
+ol,ul{margin:0;padding-left:24px}
+li{margin:0 0 10px}
+.fraco{color:var(--fraco)}
+.painel{background:var(--painel);border:1px solid var(--linha);border-radius:12px;padding:20px;margin:20px 0}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px 20px;background:var(--cor);color:#04222a;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid #fff;outline-offset:2px}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--linha);vertical-align:top}
+th{color:var(--fraco);font-weight:500}
+blockquote{margin:0 0 12px;padding:14px 16px;background:var(--fundo);border:1px solid var(--linha);border-radius:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>Gravar a Sexta-feira na placa</h1>
+<p class="fraco">Use um computador com Chrome ou Edge e um cabo USB-C de dados. No iPad e no iPhone a gravação não funciona.</p>
+
+<div class="painel">
+  <esp-web-install-button manifest="firmware/manifest.json">
+    <button slot="activate">Conectar a placa e gravar</button>
+    <p slot="unsupported">Este navegador não grava placas. Abra esta página no Chrome ou no Edge de um computador.</p>
+    <p slot="not-allowed">A gravação só funciona na página com endereço https.</p>
+  </esp-web-install-button>
+</div>
+
+<h2>1. Gravar</h2>
+<p>Dá para fazer esta parte só com a placa e o cabo USB, antes de ligar as outras peças.</p>
+<ol>
+  <li>Ligue a placa ao computador pelo USB. Se ela tiver duas portas, use a marcada COM ou UART.</li>
+  <li>Clique no botão acima e escolha a porta que aparecer. A ferramenta fala inglês daqui em diante.</li>
+  <li>Clique em <b>Install Sexta-feira</b>. Na primeira vez, marque <b>Erase device</b>, que limpa a placa. Para atualizar depois, deixe desmarcado e o Wi-Fi fica salvo.</li>
+  <li>Espere chegar a 100% e aperte o botão <b>RST</b> da placa.</li>
+</ol>
+<p class="fraco">Se a porta não aparecer ou a gravação falhar: segure <b>BOOT</b>, aperte e solte <b>RST</b>, solte <b>BOOT</b> e tente de novo.</p>
+
+<h2>2. Colocar no Wi-Fi</h2>
+<ol>
+  <li>No celular, entre na rede que a Sexta-feira mostrar na tela, com nome começando por <b>Sexta-feira</b>.</li>
+  <li>Se a página não abrir sozinha, abra <b>http://192.168.4.1</b> no navegador.</li>
+  <li>Escolha o seu Wi-Fi de 2,4 GHz e digite a senha.</li>
+</ol>
+
+<h2>3. Ligar à inteligência</h2>
+<ol>
+  <li>Ela mostra na tela e fala um código de 6 números.</li>
+  <li>Entre em <a href="https://xiaozhi.me" target="_blank" rel="noopener">xiaozhi.me</a>, crie uma conta e adicione o aparelho com esse código.</li>
+  <li>Na configuração do agente, escolha português, se estiver na lista, e uma voz de que você goste.</li>
+  <li>Cole este texto na personalidade:</li>
+</ol>
+<blockquote id="persona">Você é a Sexta-feira, uma assistente de mesa inspirada nas inteligências artificiais dos filmes: esperta, calma, prestativa e com um humor discreto. Fala sempre em português do Brasil, de forma natural e curta, como numa conversa falada: no máximo 2 ou 3 frases, sem listas, sem emojis e sem markdown. Ajuda com dúvidas do dia a dia, conta curiosidades e faz piadas leves. Se pedirem timer, lembrete ou sessão de foco, use a ferramenta de timer do aparelho. Se não souber algo, diga com sinceridade.</blockquote>
+<p><button id="copiar" type="button">Copiar o texto</button></p>
+
+<h2>4. Conversar</h2>
+<ul>
+  <li>Diga <b>“Sexta-feira”</b> ou aperte o botão <b>BOOT</b>, e fale. Espere cerca de um segundo depois do nome. Se ela não atender, <b>“Jarvis”</b> também acorda.</li>
+  <li>Para interromper uma resposta, diga <b>“Jarvis”</b> ou aperte <b>BOOT</b>.</li>
+  <li>“Me avisa em 20 minutos para tirar o bolo” liga um lembrete. O botão BOOT para o alarme.</li>
+  <li>“Aumenta o volume” também funciona.</li>
+</ul>
+
+<h2>Ligações</h2>
+<table>
+  <tr><th>Peça</th><th>Pinos na ESP32-S3</th></tr>
+  <tr><td>Microfone INMP441</td><td>WS 4, SCK 5, SD 6, L/R no GND, VDD no 3V3</td></tr>
+  <tr><td>Amplificador MAX98357A</td><td>DIN 7, BCLK 15, LRC 16, VIN no 5V</td></tr>
+  <tr><td>Tela OLED 128×64 (SSD1309 de 2,42" ou SSD1306 de 0,96")</td><td>SDA 41, SCL 42, VCC no 3V3</td></tr>
+  <tr><td>Botões de volume (opcionais)</td><td>Mais 40, menos 39, o outro lado no GND</td></tr>
+</table>
+<p class="fraco" style="margin-top:12px">Ligue o GND de todas as peças ao GND da placa. A placa precisa ser a ESP32-S3 N16R8.</p>
+
+<p class="fraco" style="margin-top:36px">Feito sobre o <a href="https://github.com/78/xiaozhi-esp32">Xiaozhi</a>, de código aberto (licença MIT). <a href="https://github.com/giovanialonso-sketch/bip/tree/main/firmware">Código da Sexta-feira</a>.</p>
+</main>
+<script>
+document.getElementById("copiar").addEventListener("click", async e => {
+  const texto = document.getElementById("persona");
+  try {
+    await navigator.clipboard.writeText(texto.textContent);
+    e.target.textContent = "Copiado";
+  } catch (err) {
+    getSelection().selectAllChildren(texto);
+    e.target.textContent = "Texto selecionado, use Ctrl+C";
+  }
+});
+</script>
+</body>
+</html>

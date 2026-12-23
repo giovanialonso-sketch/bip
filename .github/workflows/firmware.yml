@@ -1,0 +1,73 @@
+name: Firmware da Sexta-feira
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "firmware/**"
+      - "!firmware/testes/palavra/**"
+      - ".github/workflows/firmware.yml"
+
+# Um firmware mais novo no mesmo ramo substitui a compilação anterior.
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write # para guardar o firmware pronto no próprio ramo
+
+env:
+  XIAOZHI_TAG: v2.6.0
+
+jobs:
+  compilar:
+    runs-on: ubuntu-latest
+    container: espressif/idf:release-v6.1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Testar o visor
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -Ifirmware/placa \
+            firmware/testes/visor.cc firmware/placa/sound_bars.cc -o /tmp/visor
+          /tmp/visor
+
+      - name: Baixar o Xiaozhi e instalar a placa
+        run: |
+          git clone --depth 1 --branch "$XIAOZHI_TAG" https://github.com/78/xiaozhi-esp32 /tmp/xiaozhi
+          python3 firmware/instalar_placa.py /tmp/xiaozhi
+
+      - name: Compilar
+        shell: bash
+        run: |
+          source "$IDF_PATH/export.sh"
+          cd /tmp/xiaozhi
+          python scripts/build.py sexta-feira --name sexta-feira --language pt-BR --wake-word wn9_jarvis_tts
+
+      - name: Separar os arquivos de gravação
+        run: python3 firmware/empacotar.py /tmp/xiaozhi/build saida
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sexta-feira-firmware
+          path: saida
+          if-no-files-found: error
+
+      # No ramo principal nada é gravado sozinho: o firmware novo chega lá pelo pull request.
+      - name: Guardar na página de gravação
+        if: github.ref_name != 'main'
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mkdir -p gravar/firmware
+          rm -f gravar/firmware/*
+          cp saida/* gravar/firmware/
+          git add gravar/firmware
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Firmware compilado para a página de gravação"
+          # O ramo pode ter andado enquanto compilava.
+          git pull --rebase origin "$BRANCH"
+          git push origin "HEAD:$BRANCH"

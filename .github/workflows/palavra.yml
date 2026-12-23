@@ -1,0 +1,57 @@
+name: Teste da palavra de ativação
+
+# Roda os modelos de voz da placa num simulador de ESP32-S3, com vozes brasileiras sintéticas.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "firmware/testes/palavra/**"
+      - "firmware/placa/palavras.json"
+      - ".github/workflows/palavra.yml"
+
+permissions:
+  contents: read
+
+env:
+  QEMU: esp-develop-9.2.2-20261109
+
+jobs:
+  vozes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Criar as frases
+        run: |
+          pip install piper-tts numpy
+          python -m piper_tts.download_voices | grep ^pt_BR | tee lista.txt
+          xargs python -m piper_tts.download_voices --download-dir vozes < lista.txt
+          python firmware/testes/palavra/vozes.py vozes .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frases
+          path: audio-*.bin
+
+  testar:
+    needs: vozes
+    runs-on: ubuntu-latest
+    container: espressif/idf:release-v6.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: frases
+          path: audios
+      # O simulador que vem com o ESP-IDF 6.1 trava ao ligar a placa; este, mais novo, não.
+      - name: Baixar o simulador
+        shell: bash
+        run: |
+          apt-get update -q && apt-get install -y -q libslirp0
+          curl -sSfL "https://github.com/espressif/qemu/releases/download/$QEMU/qemu-xtensa-softmmu-${QEMU//-/_}-x86_64-linux-gnu.tar.xz" | tar xJ -C /tmp
+
+      - name: Compilar e simular
+        shell: bash
+        run: |
+          source "$IDF_PATH/export.sh"
+          idf.py -C firmware/testes/palavra build > build.log 2>&1 || { tail -60 build.log; exit 1; }
+          python firmware/testes/palavra/simular.py /tmp/qemu/bin/qemu-system-xtensa \
+            firmware/testes/palavra/build audios
